@@ -1,0 +1,24 @@
+# Changelog
+## v0.1 — 2026-12-24
+- Two-way coverage planner with generic equipment presets and custom RF parameters.
+- Geocoding, coordinate entry, browser location and draggable map.
+- Flat-ground and optional sampled terrain calculation, distinct failure status and three modeled signal contours.
+- No radio programming, TacFreq promotion, private repeater data or household addresses.
+
+## v0.2 — 2026-12-24
+Illustrated equipment and surroundings buttons, optional technical controls, simpler explanations, separate map fills, interpolated thresholds and horizon clipping. Example moved closer to central Moreno Valley. No private data or radio programming. Browser preview checked radio changes, height edits and terrain sampling. Rollback via Site version 1.
+
+## 0.3 | 2026-12-24
+Replaced the single-screen planner with the approved RangeLine desktop identity and responsive views. Added shared quick and advanced settings, terrain profile and clearance, two-setup comparisons, local field records, JSON export and a searchable guide. Added alternate elevation tiles. No user radio or registry changes. Preview checked both modes, path movement, comparisons, field record persistence and guide. Mobile device testing pending. Rollback to Sites version 2, commit 517c2a7199123afbb29eb56839621704a37b1373. Export records first.
+
+## 0.3.1 (2026-12-24)
+
+Log a test opens immediately with map selection and manual coordinates. Existing browser logs remain compatible. Verified saving and refreshing in the desktop preview.
+
+## 0.3.2 (2026-12-24)
+
+Added contextual How it works panels with setup-specific calculations and optional formulas. Shared environment constants and directional budgets with the existing estimator. No changes to storage or model parameters. Verified all five views in calculation checks and Coverage and Path Analysis in the desktop preview.
+
+## 0.4.0 (2026-12-24)
+
+Added versioned first-use terms, a decline screen, About and a replayable nine-step tour. Map and elevation requests wait for acceptance. Acceptance stays in this browser. Existing planner records and model unchanged. Desktop simulation covered decline, returning visits, Back, Finish, Replay and Skip. Physical phone testing pending. Rollback to Sites version 5.

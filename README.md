@@ -1,2 +1,36 @@
-# rangeline
+# RangeLine
+
 RangeLine is an interactive GMRS radio coverage planner featuring terrain-aware range estimates, point-to-point path analysis, equipment comparisons, and field test logging. Designed for beginners and experienced radio operators alike.
+
+## Run v0.4.0 locally
+
+The editable app lives in `dist/`. No package installation or build step is required. From the repository root, run the following with Python 3.
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
+```
+
+Open [localhost](http://127.0.0.1:8080). For hosted use, serve the contents of `dist/` over HTTPS. This repository does not automatically deploy changes to the existing site.
+
+## Explore the planner
+
+- Choose Quick Setup or Advanced Setup in Coverage. Use **How it works** to inspect the assumptions and calculations for the current setup.
+- Check a route in Path Analysis, then change one setting in Compare.
+- Record observations in Field Tests. Open **?** for About, terms and the guided tour.
+
+The estimates model direct paths. Terrain samples can miss obstacles. Confirm two-way contact in the field and keep another way to reach help.
+
+## Data and privacy
+
+Maps, search and elevation require external services. The app requests map tiles from Esri or OpenStreetMap, searches via Nominatim and checks elevation via Open-Meteo or AWS terrain tiles. Review the first-use terms for details.
+
+Saved setups, comparisons, terms acceptance and logs stay in browser storage for each origin. Changing domains or local ports starts a separate set of records. Export logs from the original site for backup. Keep exported JSON private because it contains coordinates.
+
+## Development checks
+
+```sh
+node --check dist/app.js
+node --check dist/welcome.js
+```
+
+Use a fresh browser profile to check first use. Test Skip, Replay and Finish, then reload to confirm acceptance persists. Check both setup modes, terrain fallback, and a sample field record after refreshing. See [CHANGELOG.md](CHANGELOG.md) for version history.
