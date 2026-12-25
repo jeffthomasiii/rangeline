@@ -19,6 +19,7 @@ const symbols = {
  bookmark:'<path d="M5 21V3h14v18l-7-5Z"/>'
 }
 const equipment = {
+ pack:'<rect x="17" y="20" width="46" height="52" rx="9"/><path d="M31 20v-6h18v6M56 20V3M20 26l-4 2v22h4m40-24 5 2v22h-5M17 34h46M27 31v9h5v-9m16 0v9h5v-9M24 53h32M29 53v4"/><rect x="24" y="47" width="32" height="19" rx="4"/>',
  base:'<path d="M22 69V16h3v53M6 72l17-7 18 7M11 31l62-16M13 16v28M19 14v27M31 12v24M40 11v22M49 10v20M58 9v18M66 8v17M72 7v15M20 33h7m-7 3h7M19 61h9"/>',
  mini:'<rect x="26" y="21" width="28" height="51" rx="4"/><path d="M29 21V4h3v17M37 21v-5h6v5m3 0v-6h5v6M24 31v11m0 4v5M31 43h18m-18 4h18m-18 4h18m-18 4h18m-18 4h18m-18 4h18m-18 4h18"/><rect x="30" y="26" width="20" height="12" rx="1"/>',
  mobile:'<path d="M9 47l4-6 6-14Q21 24 26 24h28q5 0 7 3l6 14 4 6v14H9ZM14 41h52M17 61v5H9v-5m54 0v5h8v-5M39 24l-4-17M25 48h30v8H25ZM26 52h28M9 39H4v-3h10m57 3h5v-3H66"/><circle cx="17" cy="51" r="4"/><circle cx="63" cy="51" r="4"/>'

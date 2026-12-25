@@ -35,7 +35,7 @@ function acceptTerms(){
 }
 function about(){
  if(!accepted)return terms()
- welcomePage('About RangeLine',`<small>GMRS Range Planner · Version 0.5.0</small>
+ welcomePage('About RangeLine',`<small>GMRS Range Planner · Version 0.6.0</small>
  <p>Explore how antenna height, equipment and terrain affect a two-way radio conversation. Start with a coverage estimate, check a specific path, then record what you actually heard.</p>
  <h3>How to read the results</h3><p>Look for <b>How it works</b> beside a result for the math behind your setup. Map guide explains the colors, terminology and elevation sources.</p>
  <h3>Your data</h3><p>This browser holds your saved work. Use Field Tests to export a copy of your logs before clearing site data.</p>
@@ -45,13 +45,13 @@ function tourSteps(){
  return [
  ['.seg','Choose your setup','Quick Setup uses radio presets. Advanced Setup lets you adjust power, gain, cable loss and receiver sensitivity. Both views share the same settings.'],
  ['aside form','Place your station','Search for a place or coordinates, or use the location button with browser permission. Tapping the coverage map also moves your station.'],
- ['aside section', 'Set up both ends',advanced?'The two columns describe your radio and the other radio. Enter antenna heights above local ground. The weaker direction can limit the conversation.':'Pick your radio here, then choose the other radio below. Open either row and select Edit to adjust antenna height above local ground. The weaker direction can limit the conversation.'],
+ ['aside section', 'Set up both ends',advanced?'Select a column heading to change radio type. A is yours and B is the other radio. Enter antenna heights above local ground. The weaker direction can limit the conversation.':'Pick your radio here, then choose the other radio below. Open either row and select Edit to adjust antenna height above local ground. The weaker direction can limit the conversation.'],
  ['aside label:has(.toggle)','Check the terrain','Include hills samples the ground around your station. If elevation is unavailable, RangeLine labels the flatter estimate. Try changing antenna height and updating coverage.'],
  ['#answer','Read the three ranges','Blue is Strong, gold is Usable and copper is Fringe. Each distance is the middle estimate across directions. Open How it works for your calculations once results load.'],
  ['nav button:nth-child(2)','Check one destination','In Path Analysis, place B at the other radio. Look for terrain crossing the orange line or entering the blue clearance zone.'],
- ['nav button:nth-child(3)','Compare one change','Compare starts with a higher antenna in setup B, up to 500 ft. Keep other settings equal to see how height affects estimated reach.'],
+ ['nav button:nth-child(3)','Compare one change','Here A and B are versions of your station. The other radio stays fixed. Keep other settings equal to see how height affects estimated reach.'],
  ['nav button:nth-child(4)','Record what happened','Choose + Log a test, mark the other radio’s location and record the result. Hearing someone alone confirms only one direction.'],
- ['nav button:nth-child(5)','Keep learning','Search Map guide for terms and examples. Choose the screen, sun or moon icon for appearance. Use the question mark to revisit the terms or replay this tour.']
+ ['nav button:nth-child(5)','Keep learning','Open Map Guide for instructions, licensing, channels and myGMRS. Choose the screen, sun or moon icon for appearance. Use the question mark to revisit the terms or replay this tour.']
  ]
 }
 function startTour(){

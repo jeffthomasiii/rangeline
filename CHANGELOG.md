@@ -34,3 +34,12 @@ Added a root entry point for the existing v0.4.0 app and a PolyForm Noncommercia
 - Fit the outer coverage contour above the result panel and show a map scale. The propagation model, radio presets, existing records and terms version remain unchanged.
 - Checked both themes in a desktop preview and at 390 px, plus tour targets, radio settings and map controls. Physical phone testing pending.
 - Roll back by reverting this release commit. No data migration is required.
+
+## 0.6.0 (2026-12-25)
+
+- Quick, Advanced and Path Analysis share radio selectors. Manpack reuses the current station values for review before saving.
+- Added device artwork to A and B markers. Compare edits independent station copies, holds the other radio fixed and lists differences.
+- Clarified surroundings with examples and renamed City to Dense urban. Existing saved environment keys and propagation parameters are unchanged.
+- Added optional antenna placement and nearby obstacles to local field records and JSON exports.
+- Expanded Map Guide with US licensing, myGMRS, rules and frequency references. No transmit settings are programmed.
+- Verified radio selection, Compare, channel table and local record persistence in a desktop preview. Export logs before rollback, since an older editor could drop newer fields.

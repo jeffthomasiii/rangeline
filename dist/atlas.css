@@ -155,3 +155,34 @@ section.equipment{padding:0}
  .stage:has(#answer) .zoom button{padding:5px 9px}
  .stage:has(#answer) .scale{left:7px}
 }
+
+/* Radio selection, path labels and field reference */
+.mode small,.environment>small{display:block;margin-top:4px}
+.radioTitle{font:23px var(--serif);text-align:left;padding:7px 0}
+.environment{margin:10px 0}
+.environment .choices button{padding:8px 2px;font-size:clamp(15px,1.12vw,19px)}
+.environment summary,.testContext summary,.channels summary{font-size:15px;color:var(--accent);padding:9px 0;font-weight:500}
+.environment details,.testContext{font-size:14px}
+.deviceTag{pointer-events:none;position:absolute;display:flex;align-items:center;gap:3px;transform:translate(-50%,calc(-100% - 7px));background:var(--paper);color:var(--ink);padding:3px 7px 3px 3px;border:1px solid var(--brass);border-radius:6px;box-shadow:0 2px 6px #06142240}
+.deviceTag.below,.deviceTag.aboveA{transform:translate(-50%,7px)}
+.deviceTag svg{width:32px;height:32px;color:var(--accent);stroke-width:3}
+.deviceTag b{font:600 17px var(--serif)}
+.compareInfo{padding:10px 14px;border-left:3px solid var(--brass);background:var(--soft)}
+.pair .thumb{width:64px}
+.pair .thumb svg{height:58px}
+.pair .row{flex-wrap:wrap}
+.pair .row label{min-width:76px;font-size:14px}
+.pair .radioTitle{min-width:120px}
+.guide li{margin:10px 0}
+.guide section{max-width:74ch}
+.channels table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+.channels th,.channels td{padding:6px;border-bottom:1px solid var(--rule)}
+.channels th:first-child{text-align:left}
+.channels tr:nth-child(even){background:var(--soft)}
+@media(max-width:850px){
+ .pair .radioTitle{font-size:19px}
+ .pair .thumb{width:45px}
+ .pair .row .auto:last-child{font-size:14px;padding:7px}
+ .environment .choices button{font-size:16px}
+ .guide{overflow-wrap:anywhere}
+}

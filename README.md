@@ -4,7 +4,7 @@ RangeLine is an interactive GMRS radio coverage planner featuring terrain-aware 
 
 [Open RangeLine on GitHub Pages](https://jeffthomasiii.github.io/rangeline/)
 
-## Run v0.5.0 locally
+## Run v0.6.0 locally
 
 The editable app lives in `dist/`. No package installation or build step is required. From the repository root, run the following with Python 3.
 
