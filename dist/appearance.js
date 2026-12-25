@@ -31,7 +31,7 @@ function updateTheme(redraw=true) {
   appearance.setAttribute('aria-label',appearance.title)
   if(redraw){
     maps.forEach(m=>m.draw())
-    if(profile && page===1) plot(geo(s.p,end)[0])
+    redrawChart()
   }
 }
 function chooseTheme(mode) {

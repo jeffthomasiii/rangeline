@@ -59,10 +59,11 @@ function path(o,D,z,dist){
  return {line,r,ground}})
  return {pts,v,extra:v>-.78?6.9+20*Math.log10(Math.hypot(v-.1,1)+v-.1):0}
 }
-async function coverage(o,id){
+async function coverage(o,id,direction){
  let z,fail=false
  if(o.hills)try{z=await elevations([o.p,...Array.from({length:o.n},(_,i)=>steps.map(d=>destination(o.p,360*i/o.n,d))).flat()],id)}catch{fail=true}
  let b=budget(o),r=[[],[],[]]
+ if(direction)b.limits=o.th.map(t=>b[direction]-Math.max(t,(direction==='ab'?o.b:o.a).v[4]))
  for(let i=0;i<o.n;i++){
  let losses=steps.map((d,j)=>b.loss(d)+(z?path(o,d,[z[0],...z.slice(1+i*22,2+i*22+j)],[0,...steps.slice(0,j+1)]).extra:0))
  b.limits.forEach((t,k)=>{let j=losses.findIndex(l=>l>t),d=j<0?80:j===0?0:steps[j-1]*(steps[j]/steps[j-1])**((t-losses[j-1])/(losses[j]-losses[j-1]));r[k].push(z?d:Math.min(d,b.horizon))})
@@ -77,7 +78,7 @@ function makeMap(el,o,click){
  if(panel){const observer=new ResizeObserver(()=>{if(!panel.isConnected)observer.disconnect();else {el.style.setProperty("--barHeight",panel.offsetHeight+"px");if(m.autoFit&&page===0&&m.res)fit()}});observer.observe(panel)}
  function fit(distance){let w=cv.clientWidth,h=cv.clientHeight;let pad=el.parentElement.querySelector('.floating')&&innerWidth>850?.68:1;m.autoFit=true
  // Frame all sampled bearings, including asymmetric reaches, above the result panel.
- if(page===0 && panel && m.res && m.extent>.5 && w && h){
+ if(page===0 && !m.routeMap && panel && m.res && m.extent>.5 && w && h){
    const narrow=innerWidth<=850
    const inset=narrow?60:0
    const available=narrow?h-18:h-panel.offsetHeight-34
@@ -118,14 +119,16 @@ function makeMap(el,o,click){
  }
  ctx.filter='none'
  el.querySelector('.notice').textContent=[errors?'Map tiles unavailable':'',m.note].filter(Boolean).join(' · ')
- if(m.res) m.res.r.forEach((r,k)=>{ctx.beginPath();for(let ring of k?[r,m.res.r[k-1]]:[r]){ring.forEach((v,i)=>{let p=px(destination(o.p,i*360/r.length,v));i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.closePath()}ctx.fillStyle=colors[k]+(isDark()?'65':'70');ctx.fill('evenodd');ctx.strokeStyle=(isDark()?['#9ed7ee','#f2d697','#eca580']:['#31607a','#926721','#914a30'])[k];ctx.lineWidth=1.5;ctx.stroke()})
+ if(m.res) m.res.r.forEach((r,k)=>{ctx.beginPath();for(let ring of k?[r,m.res.r[k-1]]:[r]){ring.forEach((v,i)=>{let p=px(destination(m.origin||o.p,i*360/r.length,v));i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.closePath()}ctx.fillStyle=colors[k]+(isDark()?'65':'70');ctx.fill('evenodd');ctx.strokeStyle=(isDark()?['#9ed7ee','#f2d697','#eca580']:['#31607a','#926721','#914a30'])[k];ctx.lineWidth=1.5;ctx.stroke()})
  if(m.to){ctx.beginPath();ctx.moveTo(...px(o.p));ctx.lineTo(...px(m.to));ctx.strokeStyle='#cd6800';ctx.lineWidth=4;ctx.setLineDash([9,5]);ctx.stroke();ctx.setLineDash([])}
+ drawRoute(m,ctx,px,el,o)
+ if(m.picking)return
  m.hits=[]
- for(let [p,label,idx] of [[o.p,m.to?'A':'⌖'],...m.marks]){
+ for(let [p,label,idx] of [[o.p,m.to||m.routeMap?'A':'⌖'],...m.marks]){
  let [x,y]=px(p)
- if(m.to || (page===2 && label==='⌖')){
-   const letter=m.to?label:'AB'[pair.indexOf(o)]
-   const device=m.to && label==='B'?o.b:o.a
+ if(m.to || (m.routeMap && ['A','B'].includes(label)) || (page===2 && label==='⌖')){
+   const letter=m.to||m.routeMap?label:'AB'[pair.indexOf(o)]
+   const device=(m.to||m.routeMap) && label==='B'?o.b:o.a
    let tag=el.querySelector('.device'+letter)
    if(!tag){
      tag=document.createElement('span')
@@ -160,7 +163,7 @@ function render(){
  $('nav').innerHTML=tabs.map((t,i)=>btn(t,'go('+i+')',page===i?'on':'')).join('')
  ;[cover,paths,compare,tests,guide][page]()
 }
-function go(i){if(i===2&&page!==2)pair=null;page=i;move='';render();window.scrollTo(0,0)}
+function go(i){if(i===2&&page!==2){pair=null;routeCompare=!!s.relay};page=i;move='';render();window.scrollTo(0,0)}
 function show(html,submit){dlg.innerHTML='<form><div style="float:right">'+(submit?'':'')+'<button type=button onclick="dlg.close()" aria-label="Close">×</button></div>'+html+(submit?'<button class="wide primary">Save</button>':'')+'</form>';dlg.querySelector('form').onsubmit=e=>{e.preventDefault();if(submit?.(new FormData(e.target))!==false)dlg.close()};dlg.showModal()}
 function locate(p,name){if(!safeCoords(p.lat,p.lon))return msg('Use latitude within ±80° and longitude within ±180°');s.p=p;s.name=name||coord(p);render()}
 async function search(q){
@@ -192,7 +195,7 @@ function changeType(k,t,i){
 }
 function chooseRadio(k,i=-1){
  const current=station(i)[k]
- show(`<h2>${i<0?(k==='a'?'A · Your radio':'B · Other radio'):'Setup '+'AB'[i]+' · Your radio'}</h2>
+ show(`<h2>${i<0?(k==='a'?'A · Your radio':'B · Other radio'):(routeCompare?'Route '+(i+1)+' · Radio '+k.toUpperCase():'Setup '+'AB'[i]+' · Your radio')}</h2>
  <p>A different preset replaces this radio’s values. Manpack starts with the current values for you to review.</p>
  ${[...Object.keys(preset),'pack'].map(t=>`<button class="mode" type="button" aria-pressed="${current.t===t}" onclick="changeType('${k}','${t}',${i})">${photo(t)}<span>${names[t]}<small>${t==='pack'?'Pack-carried or portable station':t==='mobile'?'Mobile radio in a vehicle':t==='mini'?'Portable handheld radio':'Station at a fixed location'}</small></span></button>`).join('')}
  <button type="button" class="wide primary" onclick="dlg.close();editRadio('${k}',${i})">Edit ${names[current.t]} settings</button>`)
@@ -210,21 +213,23 @@ function editRadio(k,i=-1,pack=false){
  if(pack)r.t='pack'
  show('<h2>'+names[r.t]+'</h2>'+(r.t==='pack'?'<p>Use the radio output and antenna height when deployed. A pack antenna and a mast at camp can give different results. Values carry over from this radio. Check each one before saving.</p>':'')+labels.map((t,i)=>'<label class=row><span>'+t+'</span>'+input(r.v[i],i,'').replace('required','required name=v')+'</label>').join('')+'<label class=row>Indoor antenna<input type=checkbox name=inside class=toggle '+(r.inside?'checked':'')+'></label><small>Height is measured above ground. Indoors adds an illustrative 10 dB loss.</small>',f=>{r.v=f.getAll('v').map(Number);r.inside=f.has('inside');target[k]=r;render()})}
 function setting(t,k,options){return '<label class=row><span>'+t+'</span><select onchange="s.'+k+'=isFinite(this.value)?+this.value:this.value;render()">'+opt(options,s[k])+'</select></label>'}
-function matrix(){return '<section><h2>Equipment & link settings</h2><small>Select either radio to change its type or indoor setting.</small><div class=matrix><span></span>'+['a','b'].map(k=>btn(photo(s[k].t)+k.toUpperCase()+' · '+names[s[k].t]+' ⌄'+(s[k].inside?' · indoor':''),"chooseRadio('"+k+"')",'bare')).join('')+labels.map((t,i)=>'<b>'+t+'</b>'+['a','b'].map(k=>input(s[k].v[i],i,'s.'+k+'.v['+i+']=+this.value;render()')).join('')).join('')+'</div></section><section><h2>Path settings</h2>'+setting('Frequency (MHz)','f',[462,467])+environmentPicker()+setting('Terrain bearings','n',[24,48])+'<details><summary>Signal thresholds (dBm)</summary>'+bands.map((t,i)=>'<label class=row>'+t+input(s.th[i],4,'if(+this.value<(s.th['+(i-1)+']??0)&&+this.value>(s.th['+(i+1)+']??-200)){s.th['+i+']=+this.value;render()}else{this.value=this.defaultValue;msg(\'Keep strong above usable and usable above fringe\')}')+'</label>').join('')+'</details></section>'}
+function matrix(){return '<section><h2>Equipment & link settings</h2><small>Select either radio to change its type or indoor setting.</small><div class=matrix><span></span>'+['a','b'].map(k=>btn(photo(s[k].t)+k.toUpperCase()+' · '+names[s[k].t]+' ⌄'+(s[k].inside?' · indoor':''),"chooseRadio('"+k+"')",'bare')).join('')+labels.map((t,i)=>'<b>'+t+'</b>'+['a','b'].map(k=>input(s[k].v[i],i,'s.'+k+'.v['+i+']=+this.value;render()')).join('')).join('')+'</div></section><section><h2>Path settings</h2>'+(s.relay?'<small>Frequency pair comes from the repeater library.</small>':setting('Frequency (MHz)','f',[462,467]))+environmentPicker()+setting('Terrain bearings','n',[24,48])+'<details><summary>Signal thresholds (dBm)</summary>'+bands.map((t,i)=>'<label class=row>'+t+input(s.th[i],4,'if(+this.value<(s.th['+(i-1)+']??0)&&+this.value>(s.th['+(i+1)+']??-200)){s.th['+i+']=+this.value;render()}else{this.value=this.defaultValue;msg(\'Keep strong above usable and usable above fringe\')}')+'</label>').join('')+'</details></section>'}
 function summary(r,o,technical=false){return '<div class=bands>'+bands.map((t,i)=>'<div style="--c:'+colors[i]+'"><b>'+t+'</b><strong>'+(r.med[i]===0?'—':(r.med[i]>49.7?'≥ ':'')+num(r.med[i])+' <em>mi</em>')+'</strong>'+(technical?'≥ '+o.th[i]+' dBm':'')+'</div>').join('')+'</div><small>'+(technical?'Sensitivity-limited direction · '+r.direction:'Median reach across '+o.n+' directions · Verify both ways')+'</small>'}
 function storeSetup(){show('<h2>Save setup</h2><input name=name placeholder="Setup name" required maxlength=60><p>Includes coordinates. Saved in this browser only.</p>',f=>{library.push({name:f.get('name'),s:copy(s)});save('library',library);render()})}
 function loadSetup(i){if(i==='')return;s=copy(library[i].s);render()}
 function cover(){
- main.innerHTML='<aside class="setup"><h1>Radio setup</h1><div class=seg>'+btn('Quick','mode(false)',advanced?'':'on')+btn('Advanced','mode(true)',advanced?'on':'')+'</div><label class="eyebrow" for="station">Station location</label><form class=row onsubmit="event.preventDefault();search(this.q.value)">'+icon(symbols.pin)+'<input id="station" name=q required aria-label="Find a place or coordinates" onfocus="this.select()" value="'+esc(s.name)+'"><button class="auto find">Find</button><button type=button class=auto title="Use device location" onclick="gps()">'+icon(symbols.gps)+'</button></form>'+(advanced?matrix():choices('a','Your radio')+choices('b','Other radio')+choices('env','Surroundings'))+'<label class="row pad"><b>Include hills</b><input type=checkbox class="toggle auto" onchange="s.hills=this.checked;render()" '+(s.hills?'checked':'')+'></label>'+btn((advanced?'Run analysis':'Update coverage'),'render();jump()','wide primary')+'<div class="row pad">'+btn(icon(symbols.bookmark)+'Save setup','storeSetup()','bare saveSetup')+(library.length?'<select onchange="loadSetup(this.value)"><option value="">Load setup</option>'+library.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+'</option>').join('')+'</select>':'')+'</div><small>Example radio values. Search uses OpenStreetMap. Including hills sends sampled coordinates to Open-Meteo or AWS terrain tiles. Tap the map to move your station.</small></aside><div class=stage>'+mapHTML()+'<div class="panel floating" id=answer>Calculating range…</div></div>'
+ main.innerHTML='<aside class="setup"><h1>Radio setup</h1>'+routeControls()+'<div class=seg>'+btn('Quick','mode(false)',advanced?'':'on')+btn('Advanced','mode(true)',advanced?'on':'')+'</div><label class="eyebrow" for="station">Station location</label><form class=row onsubmit="event.preventDefault();search(this.q.value)">'+icon(symbols.pin)+'<input id="station" name=q required aria-label="Find a place or coordinates" onfocus="this.select()" value="'+esc(s.name)+'"><button class="auto find">Find</button><button type=button class=auto title="Use device location" onclick="gps()">'+icon(symbols.gps)+'</button></form>'+(s.relay?pins():'')+(advanced?matrix():choices('a','Your radio')+choices('b','Other radio')+choices('env','Surroundings'))+'<label class="row pad"><b>Include hills</b><input type=checkbox class="toggle auto" onchange="s.hills=this.checked;render()" '+(s.hills?'checked':'')+'></label>'+btn((advanced?'Run analysis':'Update coverage'),'render();jump()','wide primary')+fieldLayer(s)+'<div class="row pad">'+btn(icon(symbols.bookmark)+'Save setup','storeSetup()','bare saveSetup')+(library.length?'<select onchange="loadSetup(this.value)"><option value="">Load setup</option>'+library.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+'</option>').join('')+'</select>':'')+'</div><small>Example radio values. Search uses OpenStreetMap. Including hills sends sampled coordinates to Open-Meteo or AWS terrain tiles. '+(s.relay?'Tap the map to move B unless Move A is selected.':'Tap the map to move your station.')+'</small></aside><div class=stage>'+mapHTML()+'<div class="panel floating" id=answer>Calculating range…</div></div>'
+ if(s.relay)return relayCover(epoch)
  let m=makeMap($('.map'),s,p=>locate(p)),id=epoch
  coverage(s,id).then(r=>{if(id!==epoch)return;results=r;apply(m,r);answer()})
 }
 function jump(){if(innerWidth<=850)$('.stage')?.scrollIntoView()}
 function apply(m,r){m.res=r;m.extent=Math.max(.5,...r.r.flat());m.note=r.fail?'Elevation unavailable · flat estimate':r.terrain?'Hills included':'Flat ground';m.fit()}
-function answer(){let tech=advanced?!detail:detail;$('#answer').innerHTML='<div class=row><h2>Estimated two-way range</h2>'+methodLink()+'</div>'+summary(results,s,tech)+btn('Technical details '+(tech?'⌃':'⌄'),'detail=!detail;answer()','bare tech');if(typeof touring!=='undefined'&&touring&&stepIndex===4)placeCoach()}
+function answer(){let tech=advanced?!detail:detail;$('#answer').innerHTML='<div class=row><h2>Estimated two-way range</h2>'+methodLink()+'</div>'+summary(results,s,tech)+btn('Technical details '+(tech?'⌃':'⌄'),'detail=!detail;answer()','bare tech');if(typeof touring!=='undefined'&&touring&&stepIndex===5)placeCoach()}
 function paths(){
+ if(s.relay)return relayPaths()
  let id=epoch,[dist,bearing]=geo(s.p,end)
- main.innerHTML='<aside><h1>Path Analysis</h1><small>Select A or B below to change the radio. These are the same two radios used in Coverage.</small>'+['a','b'].map((k,i)=>'<section>'+btn(k.toUpperCase()+' · '+names[s[k].t]+' ⌄',"chooseRadio('"+k+"')",'bare radioTitle')+'<div class=row><div class="thumb auto">'+photo(s[k].t)+'</div><div>'+esc(coord(i?end:s.p))+btn(desc(s[k]),"editRadio('"+k+"')",'bare edit')+'</div></div>'+btn('Move '+k.toUpperCase()+' on map',"move='"+k+"';render();jump()",'wide '+(move===k?'primary':''))+'</section>').join('')+'<section><h2>Path summary</h2>Distance · '+num(dist*miles)+' mi<br>Bearing · '+Math.round(bearing)+'° true'+methodLink()+'<div id=report class=callout>Checking elevations…</div></section>'+btn('Compare setups','go(2)','wide primary')+'<p class=pad><small>Profile samples go to Open-Meteo or AWS terrain tiles. Tap to move B or select A first.</small></p></aside><div class=stage>'+mapHTML()+'<div class=panel><h2>Elevation profile · '+s.f+' MHz</h2><canvas class=chart></canvas><small>Gray terrain · Orange direct path · Blue 60% Fresnel clearance envelope</small></div></div>'
+ main.innerHTML='<aside><h1>Path Analysis</h1>'+routeControls()+'<small>Select A or B below to change the radio. These are the same two radios used in Coverage.</small>'+['a','b'].map((k,i)=>'<section>'+btn(k.toUpperCase()+' · '+names[s[k].t]+' ⌄',"chooseRadio('"+k+"')",'bare radioTitle')+'<div class=row><div class="thumb auto">'+photo(s[k].t)+'</div><div>'+esc(coord(i?end:s.p))+btn(desc(s[k]),"editRadio('"+k+"')",'bare edit')+'</div></div>'+btn('Move '+k.toUpperCase()+' on map',"move='"+k+"';render();jump()",'wide '+(move===k?'primary':''))+'</section>').join('')+'<section><h2>Path summary</h2>Distance · '+num(dist*miles)+' mi<br>Bearing · '+Math.round(bearing)+'° true'+methodLink()+'<div id=report class=callout>Checking elevations…</div></section>'+btn('Compare setups','go(2)','wide primary')+'<p class=pad><small>Profile samples go to Open-Meteo or AWS terrain tiles. Tap to move B or select A first.</small></p></aside><div class=stage>'+mapHTML()+'<div class=panel><h2>Elevation profile · '+s.f+' MHz</h2><canvas class=chart></canvas><small>Gray terrain · Orange direct path · Blue 60% Fresnel clearance envelope</small></div></div>'
  let m=makeMap($('.map'),s,p=>{if(move==='a'){s.p=p;s.name=coord(p)}else end=p;move='';render()});m.to=end;m.marks=[[end,'B']];m.mid=destination(s.p,bearing,dist/2);m.extent=Math.max(.5,dist*.55);m.note='Tap to move '+(move||'b').toUpperCase();m.fit()
  if(dist<.1||dist>160){$('#report').textContent='Choose points between 0.1 and 160 km apart.';return}
  let ds=Array.from({length:100},(_,i)=>dist*i/99)
@@ -248,10 +253,11 @@ function changes(){
  return lines.length?'A → B · '+lines.join('  ·  '):'Both setups match. Try changing the height in B.'
 }
 function compare(){
+ if(routeCompare)return compareRoutes()
  let id=epoch
- if(!pair){pair=[copy(s),copy(s)];pair[1].a.v[1]=Math.min(500,s.a.v[1]+15)}
- main.innerHTML='<div class=page><div class=row><h1>Compare setups</h1>'+btn('Reset from Coverage','pair=null;render()','auto')+'</div><p>Compare two versions of your station at the same location. Start with A from Coverage. B starts up to 15 ft higher. Change one setting and watch the Usable range below each map. Changes here stay separate from Coverage.</p><div class="compareInfo">'+changes()+'</div><div class="row pad"><span>'+esc(pair[0].name)+' · Other radio held constant · '+names[pair[0].b.t]+' ('+pair[0].b.v[0]+' W, '+pair[0].b.v[1]+' ft)'+' · '+names[pair[0].env]+'</span><label class=auto>Link maps <input class=toggle type=checkbox '+(linked?'checked':'')+' onchange="linked=this.checked;render()"></label></div><div class=pair>'+pair.map((o,i)=>'<div class=panel><div class=row><div class="thumb auto">'+photo(o.a.t)+'</div>'+btn('Setup '+('AB'[i])+' · '+names[o.a.t]+' ⌄',"chooseRadio('a',"+i+")",'bare radioTitle')+btn('Edit settings',"editRadio('a',"+i+")",'auto')+'</div><div class="row pad"><label>Height (ft) '+input(o.a.v[1],1,'pair['+i+'].a.v[1]=+this.value;render()')+'</label><label>Power (W) '+input(o.a.v[0],0,'pair['+i+'].a.v[0]=+this.value;render()')+'</label><label>Gain (dBi) '+input(o.a.v[2],2,'pair['+i+'].a.v[2]=+this.value;render()')+'</label></div>'+mapHTML()+'<div id=r'+i+'>Calculating…</div></div>').join('')+'</div><div class="row callout"><b id=diff>Comparing median Usable range…</b>'+btn('Save comparison','savePair()','primary auto')+'</div><div class=saved>'+comparisons.map((v,i)=>btn(esc(v.name),'pair=copy(comparisons['+i+'].pair);render()')).join('')+'</div></div>'
- document.querySelectorAll('.map').forEach((el,i)=>makeMap(el,pair[i]))
+ if(!pair){pair=[copy(s),copy(s)];pair.forEach(o=>o.relay='');pair[1].a.v[1]=Math.min(500,s.a.v[1]+15)}
+ main.innerHTML='<div class=page><div class=row><h1>Compare setups</h1>'+btn('Reset from Coverage','pair=null;render()','auto')+'</div>'+compareModes()+'<p>Direct mode only. Compare two versions of your station at the same location. Start with A from Coverage. B starts up to 15 ft higher. Change one setting and watch the Usable range below each map. Changes here stay separate from Coverage.</p><div class="compareInfo">'+changes()+'</div><div class="row pad"><span>'+esc(pair[0].name)+' · Other radio held constant · '+names[pair[0].b.t]+' ('+pair[0].b.v[0]+' W, '+pair[0].b.v[1]+' ft)'+' · '+names[pair[0].env]+'</span><label class=auto>Link maps <input class=toggle type=checkbox '+(linked?'checked':'')+' onchange="linked=this.checked;render()"></label></div><div class=pair>'+pair.map((o,i)=>'<div class=panel><div class=row><div class="thumb auto">'+photo(o.a.t)+'</div>'+btn('Setup '+('AB'[i])+' · '+names[o.a.t]+' ⌄',"chooseRadio('a',"+i+")",'bare radioTitle')+btn('Edit settings',"editRadio('a',"+i+")",'auto')+'</div><div class="row pad"><label>Height (ft) '+input(o.a.v[1],1,'pair['+i+'].a.v[1]=+this.value;render()')+'</label><label>Power (W) '+input(o.a.v[0],0,'pair['+i+'].a.v[0]=+this.value;render()')+'</label><label>Gain (dBi) '+input(o.a.v[2],2,'pair['+i+'].a.v[2]=+this.value;render()')+'</label></div>'+mapHTML()+'<div id=r'+i+'>Calculating…</div></div>').join('')+'</div><div class="row callout"><b id=diff>Comparing median Usable range…</b>'+btn('Save comparison','savePair()','primary auto')+'</div><div class=saved>'+comparisons.map((v,i)=>btn(esc(v.name),'pair=copy(comparisons['+i+'].pair);render()')).join('')+'</div></div>'
+ main.querySelectorAll('.pair .map').forEach((el,i)=>makeMap(el,pair[i]))
  coverage(pair[0],id).then(r=>{if(epoch!==id)return;return coverage(pair[1],id).then(q=>{if(id!==epoch)return;[r,q].forEach((v,i)=>{apply(maps[i],v);$('#r'+i).innerHTML=summary(v,pair[i])+methodLink(i)});if(linked)maps.forEach(m=>m.fit(Math.max(...maps.map(m=>m.extent))));let diff=+num(q.med[1])-num(r.med[1]);$('#diff').textContent=!q.med[1]||!r.med[1]||q.fail!==r.fail?'No comparable usable range.':Math.abs(diff)<.05?'Same estimated usable range at this precision.':'Setup B · '+num(Math.abs(diff))+' mi '+(diff>0?'more':'less')+' estimated usable range.'})})
 }
 function savePair(){show('<h2>Save comparison</h2><input name=name required placeholder="Comparison name"><p>Settings and coordinates stay in this browser. Estimates recalculate when opened.</p>',f=>{comparisons.push({name:f.get('name'),pair:copy(pair)});save('pairs',comparisons);render()})}
@@ -260,21 +266,24 @@ function tests(){
  let id=epoch,items=logs.map((v,i)=>i).filter(i=>(!filter||logs[i].result===filter)&&(!setupFilter||logs[i].setup===setupFilter))
  if(!items.includes(selected))selected=items[0]
  let v=logs[selected],o=v?.o||s
- main.innerHTML='<aside><div class=row><h1>Field Tests</h1>'+btn('+ Log a test',"record()",'primary auto')+'</div><p>Saved on this browser only. '+(move?'Tap the test location on the map.':'Select a record or tap the map to log a test.')+'</p><div class=row><select aria-label="Filter results" onchange="filter=this.value;render()"><option value="">All results</option>'+opt(statuses,filter)+'</select><select aria-label="Filter setups" onchange="setupFilter=this.value;render()"><option value="">All setups</option>'+opt([...new Set(logs.map(l=>l.setup))],setupFilter)+'</select></div>'+items.map(i=>btn('<b>'+(i+1)+' · '+esc(logs[i].name)+'</b><br>'+esc(logs[i].result)+'<br><small>'+esc(logs[i].date)+' · '+esc(logs[i].setup)+'</small>','selected='+i+';move="";render()','list '+(selected===i?'on':''))).join('')+(items.length?'':'<div class=callout>No matching tests yet. Use your Coverage setup to log the first location.</div>')+btn('Export all tests (JSON)','downloadLogs()','wide')+'</aside><div class=stage>'+mapHTML()+'<div class="panel floating">'+(v&&!move?'<div class=row><h2>'+esc(v.name)+'</h2>'+btn('Edit test','record(null,selected)','auto')+'</div>Predicted · '+esc(v.pred)+'<br>Observed · <b>'+esc(v.result)+'</b><p>'+esc(v.notes)+'</p><small>'+esc(v.where)+[v.antenna,v.obstacle].filter(Boolean).map(t=>' · '+esc(t)).join('')+' · '+esc(coord(v.p))+'</small>'+methodLink():'<b>Tap the map to select a field location</b><p>Use the current Coverage setup. Record what each person heard.</p>')+'</div></div>'
- let m=makeMap($('.map'),move?s:o,p=>record(p));m.marks=items.map(i=>[logs[i].p,String(i+1),i]);m.note=move?'Tap to log here':'Loading prediction…'
+ main.innerHTML='<aside><div class=row><h1>Field Tests</h1>'+btn('+ Log a test',"record()",'primary auto')+'</div><p>New tests use '+(s.relay?'repeater · '+esc(siteFor(s)?.name||'choose a site in Coverage'):'Direct')+'. Saved on this browser only. '+(move?'Tap the test location on the map.':'Select a record or tap the map to log a test.')+'</p><div class=row><select aria-label="Filter results" onchange="filter=this.value;render()"><option value="">All results</option>'+opt(statuses,filter)+'</select><select aria-label="Filter setups" onchange="setupFilter=this.value;render()"><option value="">All setups</option>'+opt([...new Set(logs.map(l=>l.setup))],setupFilter)+'</select></div>'+items.map(i=>btn('<b>'+(i+1)+' · '+esc(logs[i].name)+'</b><br>'+esc(logs[i].result)+'<br><small>'+esc(logs[i].date)+' · '+esc(logs[i].setup)+'</small>','selected='+i+';move="";render()','list '+(selected===i?'on':''))).join('')+(items.length?'':'<div class=callout>No matching tests yet. Use your Coverage setup to log the first location.</div>')+btn('Export all tests (JSON)','downloadLogs()','wide')+'</aside><div class=stage>'+mapHTML()+'<div class="panel floating">'+(v&&!move?'<div class=row><h2>'+esc(v.name)+'</h2>'+btn('Edit test','record(null,selected)','auto')+'</div>'+(v.o?.relay?relayObservation(v):'Predicted · '+esc(v.pred))+'<br>Observed · <b>'+esc(v.result)+'</b><p>'+esc(v.notes)+'</p><small>'+esc(v.where)+[v.antenna,v.obstacle].filter(Boolean).map(t=>' · '+esc(t)).join('')+' · '+(v.p?esc(coord(v.p)):'Remote location unknown')+'</small>'+(v.o?.relay?btn('How it works','relayHelp()','bare'):methodLink()):'<b>Tap the map to select a field location</b><p>Use the current Coverage setup. Record what each person heard.</p>')+'</div></div>'
+ let m=makeMap($('.map'),move?s:o,p=>record(p));m.marks=items.filter(i=>logs[i].p && (logs[i].o?.relay||"")===(o.relay||"")).map(i=>[logs[i].p,String(i+1),i]);m.note=move?'Tap to log here':'Loading prediction…'
+ if(o.relay)return relayLogMap(m,v,o)
  m.pending=coverage(m.o,id);m.pending.then(r=>{if(id!==epoch)return;results=r;apply(m,r);if(v&&!move)m.fit(Math.max(m.extent,geo(o.p,v.p)[0]*1.2))})
 }
 function fieldContext(v){
  const field=(name,title,options)=>`<label class="row">${title}<select name="${name}"><option value="">Unspecified</option>${opt(options,v?.[name])}</select></label>`
  return `<details class="testContext" ${v?.antenna||v?.obstacle?'open':''}><summary>Test conditions (optional)</summary>
- <small>At the test pin. These notes do not adjust the prediction.</small>
+ <small>These notes do not adjust the prediction.</small>
  ${field('antenna','Antenna',['On radio','On pack','Inside vehicle','Vehicle exterior','Portable mast','Building exterior','Other'])}
  ${field('obstacle','Nearby obstacles',['Open view','Trees','Buildings','Hill or ridge','Mixed'])}</details>`
 }
 function record(p,i){
  const v=logs[i],o=v?.o||s,id=epoch
+ if(o.relay&&!v&&!siteFor(o))return msg('Choose a site in Coverage before logging a repeater test.')
  let point=v?.p||p,forecast=maps[0].o===o?results:null
  const prediction=()=>{
+  if(o.relay)return 'Observation only · use Path Analysis for a four-way estimate'
   if(v)return v.pred
   if(!point)return 'Choose the other radio’s location.'
   if(!forecast)return 'Prediction unavailable'
@@ -283,10 +292,12 @@ function record(p,i){
   const k=forecast.r.findIndex(a=>a[Math.round(b*o.n/360)%o.n]>=d)
   return (k<0?'Outside estimate':bands[k])+(forecast.terrain?' · hills':' · flat')
  }
- const picker=v?'<p>'+esc(coord(point))+'</p>':'<div class="mapHost">'+mapHTML()+'</div><div class="row coords"><label>Latitude<input type=number required step=any min=-80 max=80 id=lat></label><label>Longitude<input type=number required step=any min=-180 max=180 id=lon></label></div>'
- show('<h2>'+(v?'Edit test':'Log a test')+'</h2><small>'+esc(names[o.a.t]+' to '+names[o.b.t])+' · '+esc(o.name)+'</small>'+picker+'<p id=prediction aria-live=polite></p><input name=name required placeholder="Location label" aria-label="Location label" value="'+esc(v?.name||'')+'"><label class=row>Date<input name=date required type=date value="'+(v?.date||new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10))+'"></label><label class=row>Setting<select name=where>'+opt(['Outdoors','Indoors','Vehicle'],v?.where)+'</select></label>'+fieldContext(v)+'<label class=row>Result<select required name=result><option value="">Choose result</option>'+opt(statuses,v?.result)+'</select></label><textarea name=notes rows=2 placeholder="Radios, antennas, what each person heard">'+esc(v?.notes||'')+'</textarea><small>Includes coordinates. Stored in this browser.</small>',f=>{
-  if(!point)return false
-  const entry={...Object.fromEntries(f),pred:prediction(),p:point,o:copy(o),setup:names[o.a.t]+' to '+names[o.b.t]}
+ const picker=v?'<p>'+(point?esc(coord(point)):'Remote location unknown')+'</p>':'<div class="mapHost">'+mapHTML()+'</div><div class="row coords"><label>Latitude<input type=number required step=any min=-80 max=80 id=lat></label><label>Longitude<input type=number required step=any min=-180 max=180 id=lon></label></div>'
+ show('<h2>'+(v?'Edit test':'Log a test')+'</h2><small>'+esc(v?.setup||names[o.a.t]+' to '+names[o.b.t]+(o.relay?' via '+siteFor(o).name:''))+' · '+esc(o.name)+'</small>'+(o.relay&&!v?'<label class=row>Remote location unknown<input class=toggle name=unknown type=checkbox></label>':'')+'<div id="pinFields">'+picker+'</div><p id=prediction aria-live=polite></p><input name=name required placeholder="Location label" aria-label="Location label" value="'+esc(v?.name||'')+'"><label class=row>Date<input name=date required type=date value="'+(v?.date||new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10))+'"></label><label class=row>Setting<select name=where>'+opt(['Outdoors','Indoors','Vehicle'],v?.where)+'</select></label>'+fieldContext(v)+(o.relay?relayFields(v):'')+'<label class=row>Result<select required name=result><option value="">Choose result</option>'+opt(statuses,v?.result)+'</select></label><textarea name=notes rows=2 placeholder="Radios, antennas, what each person heard">'+esc(v?.notes||'')+'</textarea><small>Includes coordinates. Stored in this browser.</small>',f=>{
+  const noPin=o.relay&&(v?!v.p:f.has('unknown'))
+  if(!point&&!noPin){$('#prediction').textContent='Choose a test location.';return false}
+  if(noPin)point=null
+  const entry={...Object.fromEntries(f),pred:prediction(),p:point,o:copy(o),setup:v?.setup||names[o.a.t]+' to '+names[o.b.t]+(o.relay?' via '+siteFor(o).name:'')}
   const next=logs.slice()
   if(v)next[i]=entry;else next.unshift(entry)
   try{localStorage.setItem('rl3tests',JSON.stringify(next))}catch{$('#prediction').textContent='Unable to save. Check browser storage and retry.';return false}
@@ -311,10 +322,15 @@ function record(p,i){
  }
  lat.oninput=lon.oninput=()=>update(true)
  if(point){m.c=point;select(point)}
- if(!forecast)(maps[0].o===o?maps[0].pending:coverage(o,id)).then(r=>{if(dlg.open&&info.isConnected){forecast=r;update(false)}})
+ if(o.relay)dlg.querySelector('[name=unknown]').onchange=e=>{
+   $('#pinFields').hidden=e.target.checked
+   lat.disabled=lon.disabled=e.target.checked
+   if(!e.target.checked)m.draw()
+ }
+ if(!o.relay&&!forecast)(maps[0].o===o?maps[0].pending:coverage(o,id)).then(r=>{if(dlg.open&&info.isConnected){forecast=r;update(false)}})
  dlg.onclose=()=>{maps=maps.filter(a=>a!==m);dlg.onclose=null}
 }
-function downloadLogs(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(logs,null,2)],{type:'application/json'}));a.download='RangeLine-field-tests.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function downloadLogs(){if(logs.some(v=>v.o?.relay)&&!confirm('Export private field records with names, locations and notes? Repeater library settings are excluded.'))return;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(logs,null,2)],{type:'application/json'}));a.download='RangeLine-field-tests.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function resources(){
  const link=(url,text)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`
  const rule=(section,label)=>link('https://www.law.cornell.edu/cfr/text/47/95.'+section,label)
@@ -329,7 +345,7 @@ function resources(){
  <li>Register or recover your FCC Registration Number (FRN) in ${link('https://apps.fcc.gov/cores/userLogin.do','FCC CORES')}.</li>
  <li>Open ${link('https://wireless2.fcc.gov/UlsEntry/licManager/login.jsp','FCC License Manager')}, select Apply for a New License and choose ZA (General Mobile Radio). Follow the FCC payment instructions.</li>
  <li>Check for the license grant and assigned call sign in ${link('https://wireless2.fcc.gov/UlsSearch/searchLicense.jsp','FCC License Search')}.</li></ol></section>
- <section><h2>Find repeaters</h2><p>${link('https://mygmrs.com/','myGMRS directory')} · Check each owner’s access conditions. A listing or a signal you can hear does not grant permission. RangeLine estimates direct paths only.</p></section>
+ <section><h2>Find repeaters</h2><p>${link('https://mygmrs.com/','myGMRS directory')} · Check each owner’s access conditions. A listing or a signal you can hear does not grant permission. Select Via Repeater in Coverage to model a site you know.</p></section>
  <section><h2>Channels and frequencies</h2>
  <p>Common U.S. channel numbering. Radio memory numbers can differ. The 462 and 467 MHz choices in Advanced are approximate modeling frequencies.</p>
  <details class="channels"><summary>Show channels 1–22 and repeater pairs</summary>
@@ -345,16 +361,17 @@ const help=[
 ['Reading coverage','Colors show where both radios may hear each other. Blue means stronger signals, gold means some noise and copper means words may drop out. White space beyond the estimate can still contain pockets of coverage.','Hearing the other person only confirms one direction. Check that they heard your reply.'],
 ['Setting up radios','Choose a radio at each end. Select a radio, then choose Edit settings to adjust its antenna height above local ground. Vehicle means a vehicle-mounted mobile radio. Manpack lets you model a carried or temporarily deployed station using your own values. Ordinary presets replace custom values. Quick and Advanced share settings.','Radio output differs from radiated power. Example values do not establish channel limits or permission to transmit.'],
 ['Terrain and hills','Include hills samples elevation on 24 or 48 bearings. It uses 22 distances from 120 m to 80 km, effective Earth radius 4/3 and a dominant knife-edge approximation. Narrow obstacles and buildings may be missed. Terrain shading alone does not enable this calculation.','When elevation fails, the flat estimate uses a radio horizon. The model stops each bearing at the first threshold crossing. A dash indicates insufficient modeled reach.'],
-['Path analysis','Move either endpoint on the map. The elevation profile checks 100 points along the direct route. The blue band shows 60% of the first Fresnel radius, a region around the direct line where obstacles can weaken a signal.','A clear path does not guarantee a contact. This tool models direct paths only.'],
+['Path analysis','Move either endpoint on the map. The elevation profile checks 100 points along the direct route. The blue band shows 60% of the first Fresnel radius, a region around the direct line where obstacles can weaken a signal.','A clear path does not guarantee a contact. Via Repeater checks both directions on each leg.'],
 ['Comparing setups','Start with Reset from Coverage. B begins 15 feet higher, capped at 500 ft. Adjust one value at a time. Linked maps pan and zoom together.','The difference uses rounded median usable distances. Saved comparisons recalculate on opening.'],
 ['Logging field tests','Optional conditions describe the antenna and nearby obstacles at the test pin. Choose Log a test, then tap the remote location in the form or enter coordinates. Record both directions and describe your equipment. Predictions use the nearest modeled bearing. Receive only means the reply was unconfirmed.','Saved tests include coordinates. Export a private JSON backup before clearing browser storage.'],
 ['Technical glossary','AGL means above ground level. dBi describes antenna gain relative to an isotropic radiator. dB expresses a ratio such as feedline loss. dBm expresses power relative to 1 mW. A less negative signal is stronger.','The model uses free-space loss to 1 km and log-distance exponents 2.65, 3.05 or 3.45 beyond, with 5, 12 or 20 dB environment loss and 10 dB per indoor antenna. It uses the stricter of each receiver sensitivity and signal threshold. This heuristic lacks field calibration.']]
+help.push(['Via Repeater','Add a site in Coverage with a shareable position and access status. Leave unknown specifications blank. A dashed circle is a published radius. Calculated bands describe the other radio B around R. A is checked separately.','In Path Analysis check A → R, R → A, B → R and R → B. Compare routes holds endpoints fixed. Field observations are individual test results, not coverage promises. Library entries are browser-local. Saved setups refer to the current version of a site.'])
 function guide(){
  let id=epoch,[title,body,note]=help[topic];main.innerHTML='<aside><h1>Map Guide</h1><p>Instructions and U.S. GMRS resources</p><input placeholder="Search the guide" oninput="searchHelp(this.value)">'+help.map(([t],i)=>btn(t,'topic='+i+';render()','list '+(i===topic?'on':''))).join('')+'</aside><div class=guide><h1>'+title+'</h1>'+(topic===0?resources():topic===1?environmentGuide():methodLink()+'<p>'+body+'</p>'+(topic===2?mapHTML()+'<div id=key></div>':'')+'<p class=callout>'+note+'</p><details><summary>Signal thresholds</summary><p>'+bands.map((t,i)=>t+' ≥ '+s.th[i]+' dBm').join(' · ')+'. These are adjustable planning values. Actual audio depends on interference and receiver performance.</p></details>')+btn('Back to coverage','go(0)','pad primary')+'<p><small>Terrain basemap by Esri. Street map and search © OpenStreetMap contributors. Terrain heights from <a href="https://open-meteo.com/en/docs/elevation-api">Open-Meteo</a> and Copernicus GLO-90, with <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen terrain tiles via AWS</a> as fallback. These services receive search text or map and elevation locations. Saved setups, comparisons and tests remain in this browser.</small></p></div>'
  if(topic===2){let m=makeMap($('.map'),s);coverage(s,id).then(r=>{if(epoch===id){apply(m,r);$('#key').innerHTML=summary(r,s)}})}
 }
 function searchHelp(q){document.querySelectorAll('.list').forEach((b,i)=>b.style.display=help[i].join(' ').toLowerCase().includes(q.toLowerCase())?'block':'none')}
-window.onresize=()=>{maps.forEach(m=>m.fit());if(profile)plot(geo(s.p,end)[0])}
+window.onresize=()=>{maps.forEach(m=>m.fit());redrawChart()}
 
 function methodLink(i=0){
  return btn('ⓘ &nbsp;How it works','explain('+i+')','bare methodLink')
@@ -398,6 +415,6 @@ function explain(i=0){
  <p>Elevation comes from Open-Meteo or AWS terrain tiles. Samples can miss narrow ridges, trees and buildings. A clear profile alone cannot establish a two-way signal.</p>`)
  const geoInfo=block('Pin distance and bearing',distance)
  const context=page===2?'<p>Compare subtracts Setup A’s rounded Usable median from Setup B’s. Change one setting at a time to isolate its effect.</p>':test?'<p>The saved prediction uses the first band reaching the pin on that bearing, up to 80 km. The map recalculates when reopened. A received signal alone cannot confirm a reply.</p>':''
- show('<article class="method"><small>RANGELINE &nbsp; / &nbsp; '+(page===2?'Setup '+('AB'[i]):tabs[page])+'</small><h2>How it works</h2><div class="methodIntro">'+intro+'</div>'+context+(isPath?geoInfo+hills:coverageInfo+link+loss+hills+geoInfo)+'<p><small>Direct radio paths only. Interference, weather and repeater relays are outside this model. Verify both directions in the field.</small></p></article>')
+ show('<article class="method"><small>RANGELINE &nbsp; / &nbsp; '+(page===2?'Setup '+('AB'[i]):tabs[page])+'</small><h2>How it works</h2><div class="methodIntro">'+intro+'</div>'+context+(isPath?geoInfo+hills:coverageInfo+link+loss+hills+geoInfo)+'<p><small>This calculation covers direct paths. Interference and weather are outside this model. Choose Via Repeater to analyze relayed paths. Verify both directions in the field.</small></p></article>')
  dlg.scrollTop=0
 }

@@ -43,3 +43,10 @@ Added a root entry point for the existing v0.4.0 app and a PolyForm Noncommercia
 - Added optional antenna placement and nearby obstacles to local field records and JSON exports.
 - Expanded Map Guide with US licensing, myGMRS, rules and frequency references. No transmit settings are programmed.
 - Verified radio selection, Compare, channel table and local record persistence in a desktop preview. Export logs before rollback, since an older editor could drop newer fields.
+
+## v0.7.0 · 2026-12-25
+
+- Added Direct and Via Repeater modes, a browser-local repeater library, tower markers and optional published radius overlays.
+- Added separate uplink and downlink estimates for both stations, terrain profiles and side-by-side route comparisons. Missing site inputs leave estimates incomplete.
+- Added repeater observations, signal reports and the option to log an unknown remote location without placing a map pin.
+- Updated Map Guide and the tour. Limited comparison rendering to the two active maps after a location picker closes.

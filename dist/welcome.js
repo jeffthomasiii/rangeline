@@ -13,12 +13,12 @@ function welcomePage(title,content,footer,close=''){
 function terms(){
  welcomePage('Terms of Use',`<small>Version ${agreement} · ${termsDate}</small>
  <h3>Plan your next radio check</h3>
- <p>Use RangeLine to explore direct GMRS paths. The estimates can miss obstacles, interference and changes in conditions. A colored area or clear path cannot guarantee contact. Check both directions in the field and keep a backup way to reach help. Never rely on this planner for emergency communications.</p>
+ <p>Use RangeLine to explore direct and repeater GMRS paths. The estimates can miss obstacles, interference and changes in conditions. A colored area or clear path cannot guarantee contact. Check both directions in the field and keep a backup way to reach help. Never rely on this planner for emergency communications.</p>
  <h3>Operate responsibly</h3>
  <p>You are responsible for checking licensing, equipment, channel and power requirements, site permissions and safe operation. Presets are examples. A map result gives no permission to transmit or use a repeater.</p>
  <h3>Locations and privacy</h3>
  <p>Map requests send the area in view to Esri or OpenStreetMap. Place searches send your query to OpenStreetMap’s Nominatim service. Terrain checks send sample coordinates to Open-Meteo or request elevation tiles from AWS. Device location is optional and uses browser permission.</p>
- <p>RangeLine stores setups, comparisons, field tests and acceptance in this browser. Anyone using this browser profile may see them. Clearing site data can erase them. Exported logs include coordinates, so share them carefully.</p>`,
+ <p>RangeLine stores repeater sites, setups, comparisons, field tests and acceptance in this browser. Anyone using this browser profile may see them. Clearing site data can erase them. Exported logs include coordinates, so share them carefully.</p>`,
  accepted?btn('Back to About','about()','primary'):`<label class="accept"><input type="checkbox" onchange="document.getElementById('agree').disabled=!this.checked"> I agree to the Terms of Use</label>
  <div class="actions">${btn('Decline','decline()','bare')}<button id="agree" class="primary" disabled onclick="acceptTerms()">Continue</button></div>`,accepted?about:null)
 }
@@ -35,7 +35,7 @@ function acceptTerms(){
 }
 function about(){
  if(!accepted)return terms()
- welcomePage('About RangeLine',`<small>GMRS Range Planner · Version 0.6.0</small>
+ welcomePage('About RangeLine',`<small>GMRS Range Planner · Version 0.7.0</small>
  <p>Explore how antenna height, equipment and terrain affect a two-way radio conversation. Start with a coverage estimate, check a specific path, then record what you actually heard.</p>
  <h3>How to read the results</h3><p>Look for <b>How it works</b> beside a result for the math behind your setup. Map guide explains the colors, terminology and elevation sources.</p>
  <h3>Your data</h3><p>This browser holds your saved work. Use Field Tests to export a copy of your logs before clearing site data.</p>
@@ -43,21 +43,22 @@ function about(){
 }
 function tourSteps(){
  return [
+ ['.routeMode','Choose a route','Direct connects two radios. Via Repeater adds a site from your local library. A published radius alone cannot confirm a contact.'],
  ['.seg','Choose your setup','Quick Setup uses radio presets. Advanced Setup lets you adjust power, gain, cable loss and receiver sensitivity. Both views share the same settings.'],
  ['aside form','Place your station','Search for a place or coordinates, or use the location button with browser permission. Tapping the coverage map also moves your station.'],
  ['aside section', 'Set up both ends',advanced?'Select a column heading to change radio type. A is yours and B is the other radio. Enter antenna heights above local ground. The weaker direction can limit the conversation.':'Pick your radio here, then choose the other radio below. Open either row and select Edit to adjust antenna height above local ground. The weaker direction can limit the conversation.'],
  ['aside label:has(.toggle)','Check the terrain','Include hills samples the ground around your station. If elevation is unavailable, RangeLine labels the flatter estimate. Try changing antenna height and updating coverage.'],
- ['#answer','Read the three ranges','Blue is Strong, gold is Usable and copper is Fringe. Each distance is the middle estimate across directions. Open How it works for your calculations once results load.'],
+ ['#answer','Read the three ranges','Blue is Strong, gold is Usable and copper is Fringe. Via Repeater shows B’s reach from R and checks A separately. Open How it works for your calculations once results load.'],
  ['nav button:nth-child(2)','Check one destination','In Path Analysis, place B at the other radio. Look for terrain crossing the orange line or entering the blue clearance zone.'],
- ['nav button:nth-child(3)','Compare one change','Here A and B are versions of your station. The other radio stays fixed. Keep other settings equal to see how height affects estimated reach.'],
+ ['nav button:nth-child(3)','Compare one change','Station setups compares two direct setups. Routes compares direct and repeater paths. The other radio stays fixed. Keep other settings equal to see how height affects estimated reach.'],
  ['nav button:nth-child(4)','Record what happened','Choose + Log a test, mark the other radio’s location and record the result. Hearing someone alone confirms only one direction.'],
  ['nav button:nth-child(5)','Keep learning','Open Map Guide for instructions, licensing, channels and myGMRS. Choose the screen, sun or moon icon for appearance. Use the question mark to revisit the terms or replay this tour.']
  ]
 }
 function startTour(){
  if(!accepted)return
- restoreView={page,x:scrollX,y:scrollY,aside:$('aside')?.scrollTop,move}
- if(page!==0){page=0;move='';render()}
+ restoreView={page,relay:s.relay,x:scrollX,y:scrollY,aside:$('aside')?.scrollTop,move}
+ if(page!==0||s.relay){s.relay='';page=0;move='';render()}
  touring=true
  welcome.className='coach'
  welcome.oncancel=e=>{e.preventDefault();endTour()}
@@ -104,7 +105,7 @@ function endTour(){
  touring=false
  welcome.close()
  welcome.className=''
- if(restoreView.page!==page){page=restoreView.page;move=restoreView.move;render()}
+ if(restoreView.page!==page||restoreView.relay!==s.relay){s.relay=restoreView.relay;page=restoreView.page;move=restoreView.move;render()}
  if($('aside'))$('aside').scrollTop=restoreView.aside||0
  window.scrollTo(restoreView.x,restoreView.y)
  $('#assistance').focus({preventScroll:true})
