@@ -22,3 +22,7 @@ Added contextual How it works panels with setup-specific calculations and option
 ## 0.4.0 (2026-12-24)
 
 Added versioned first-use terms, a decline screen, About and a replayable nine-step tour. Map and elevation requests wait for acceptance. Acceptance stays in this browser. Existing planner records and model unchanged. Desktop simulation covered decline, returning visits, Back, Finish, Replay and Skip. Physical phone testing pending. Rollback to Sites version 5.
+
+## GitHub Pages (2026-12-24)
+
+Added a root entry point for the existing v0.4.0 app and a PolyForm Noncommercial 1.0.0 notice with additional permission for hosted use. The planner and its data format are unchanged. Browser records remain on their original domain.

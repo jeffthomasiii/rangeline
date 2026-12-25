@@ -2,6 +2,8 @@
 
 RangeLine is an interactive GMRS radio coverage planner featuring terrain-aware range estimates, point-to-point path analysis, equipment comparisons, and field test logging. Designed for beginners and experienced radio operators alike.
 
+[Open RangeLine on GitHub Pages](https://jeffthomasiii.github.io/rangeline/)
+
 ## Run v0.4.0 locally
 
 The editable app lives in `dist/`. No package installation or build step is required. From the repository root, run the following with Python 3.
@@ -10,7 +12,7 @@ The editable app lives in `dist/`. No package installation or build step is requ
 python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
-Open [localhost](http://127.0.0.1:8080). For hosted use, serve the contents of `dist/` over HTTPS. This repository does not automatically deploy changes to the existing site.
+Open [localhost](http://127.0.0.1:8080). GitHub Pages serves the repository root on `main`. The root `index.html` loads the same CSS, JavaScript and images from `dist/`. Keep the two HTML entry points in sync when changing markup or asset versions. The original ChatGPT site is deployed separately.
 
 ## Explore the planner
 
@@ -34,3 +36,7 @@ node --check dist/welcome.js
 ```
 
 Use a fresh browser profile to check first use. Test Skip, Replay and Finish, then reload to confirm acceptance persists. Check both setup modes, terrain fallback, and a sample field record after refreshing. See [CHANGELOG.md](CHANGELOG.md) for version history.
+
+## License
+
+Copyright © 2026 Jeff Thomas III. The source code is available under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/). See [LICENSE](LICENSE) for the licensing notice and additional public-app permission.
