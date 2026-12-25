@@ -26,3 +26,11 @@ Added versioned first-use terms, a decline screen, About and a replayable nine-s
 ## GitHub Pages (2026-12-24)
 
 Added a root entry point for the existing v0.4.0 app and a PolyForm Noncommercial 1.0.0 notice with additional permission for hosted use. The planner and its data format are unchanged. Browser records remain on their original domain.
+
+## 0.5.0 (2026-12-25)
+
+- Added Light, Dark and System Default with a persistent browser preference. The default follows device appearance.
+- Restyled setup, navigation, results, map layers, technical details, field logs and onboarding. Added scalable logo and equipment artwork.
+- Fit the outer coverage contour above the result panel and show a map scale. The propagation model, radio presets, existing records and terms version remain unchanged.
+- Checked both themes in a desktop preview and at 390 px, plus tour targets, radio settings and map controls. Physical phone testing pending.
+- Roll back by reverting this release commit. No data migration is required.

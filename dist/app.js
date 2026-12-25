@@ -28,9 +28,9 @@ async function tileHeights(points,id){
 function msg(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',4500)}
 function read(k,d){try{return JSON.parse(localStorage.getItem('rl3'+k))??d}catch{return d}}
 function save(k,d){try{localStorage.setItem('rl3'+k,JSON.stringify(d));return true}catch{alert('Storage unavailable. Changes will only last for this session.');return false}}
-const start={lat:33.9425,lon:-117.2297},radio=t=>({t,v:[...preset[t],-120],inside:false}),names={mini:'Handheld',mobile:'Vehicle',base:'Home base',open:'Open land',suburban:'Suburbs',urban:'City'},colors=['#288ee1','#ffbb3d','#fb755e'],bands=['Strong','Usable','Fringe'],tabs=['Coverage','Path Analysis','Compare','Field Tests','Map guide']
+const start={lat:33.9425,lon:-117.2297},radio=t=>({t,v:[...preset[t],-120],inside:false}),names={mini:'Handheld',mobile:'Vehicle',base:'Home base',open:'Open land',suburban:'Suburbs',urban:'City'},colors=['#78bada','#dfb663','#d88b65'],bands=['Strong','Usable','Fringe'],tabs=['Coverage','Path Analysis','Compare','Field Tests','Map Guide']
 let s={p:start,name:'Moreno Valley, CA',a:radio('base'),b:radio('mini'),env:'suburban',f:462,n:24,th:[-95,-105,-115],hills:true},end=destination(start,72,5.5),page=0,advanced=read('advanced',false),library=read('library',[]),logs=read('tests',[]),comparisons=read('pairs',[]),detail=false,epoch=0,layer='Terrain',maps=[],linked=true,topic=0,selected=0,filter='',setupFilter='',pair,move='',results,profile,cache=new Map(),tiles=new Map(),lastSearch=0
-const btn=(t,fn,c='')=>'<button class="'+c+'" onclick="'+fn+'">'+t+'</button>',opt=(list,val)=>list.map(x=>'<option '+(x==val?'selected':'')+'>'+esc(x)+'</option>').join(''),photo=k=>'<span class="photo '+k+' '+(k in preset?'':'land')+'" style="--x:'+([1.7,13.35,24.65][Object.keys(names).indexOf(k)%3])+'%"></span>',pin=p=>coord(p)
+const btn=(t,fn,c='')=>'<button class="'+c+'" onclick="'+fn+'">'+t+'</button>',opt=(list,val)=>list.map(x=>'<option '+(x==val?'selected':'')+'>'+esc(x)+'</option>').join(''),photo=k=>icon(equipment[k],'0 0 80 80'),pin=p=>coord(p)
 function geo(a,b){let x=a.lat*rad,y=b.lat*rad,l=(b.lon-a.lon)*rad;return [2*R*Math.asin(Math.min(1,Math.hypot(Math.sin((y-x)/2),Math.sqrt(Math.cos(x)*Math.cos(y))*Math.sin(l/2)))),(Math.atan2(Math.sin(l)*Math.cos(y),Math.cos(x)*Math.sin(y)-Math.sin(x)*Math.cos(y)*Math.cos(l))/rad+360)%360]}
 async function elevations(points,id){
  const key=points.length+coord(points[0])+coord(points[1])+coord(points.at(-1))
@@ -69,43 +69,77 @@ async function coverage(o,id){
  }
  return {r,fail,terrain:!!z,med:r.map(q=>{let a=q.slice().sort((x,y)=>x-y);return (a[o.n/2]+a[o.n/2-1])/2*miles}),direction:b.direction}
 }
-function mapHTML(){return '<div class="map"><canvas></canvas><select class="layer" aria-label="Map style" onchange="layer=this.value;maps.forEach(m=>m.draw())">'+opt(['Terrain','Streets'],layer)+'</select><div class="notice"></div><div class="zoom"><button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button><button aria-label="Fit map">⊙</button></div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></div>'}
+function mapHTML(){return '<div class="map"><canvas></canvas><canvas class="tiles" aria-hidden="true"></canvas><span class="scale"></span><select class="layer" aria-label="Map style" onchange="layer=this.value;maps.forEach(m=>m.draw())">'+opt(['Terrain','Streets'],layer)+'</select><div class="notice"></div><div class="zoom"><button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button><button aria-label="Fit map">⊙</button></div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></div>'}
 function makeMap(el,o,click){
- let cv=el.querySelector('canvas'),ctx=cv.getContext('2d'),m={el,o,c:o.p,z:11,marks:[],draw,fit},drag
+ let cv=el.querySelector('canvas'),ctx=cv.getContext('2d'),base=el.querySelector('.tiles'),bg=base.getContext('2d'),m={el,o,c:o.p,z:11,autoFit:true,marks:[],draw,fit},drag
  maps.push(m)
- function fit(distance){let w=cv.clientWidth,h=cv.clientHeight;let pad=el.parentElement.querySelector('.floating')&&innerWidth>850?.68:1;m.pad=pad;m.c=m.mid||o.p;m.z=Math.min(17,Math.max(2,Math.floor(Math.log2(Math.min(w,h*pad)*.86*2*Math.PI*R*Math.cos(m.c.lat*rad)/(512*(distance||m.extent||8))))));draw()}
+ const panel=el.parentElement.querySelector(".floating")
+ if(panel){const observer=new ResizeObserver(()=>{if(!panel.isConnected)observer.disconnect();else {el.style.setProperty("--barHeight",panel.offsetHeight+"px");if(m.autoFit&&page===0&&m.res)fit()}});observer.observe(panel)}
+ function fit(distance){let w=cv.clientWidth,h=cv.clientHeight;let pad=el.parentElement.querySelector('.floating')&&innerWidth>850?.68:1;m.autoFit=true
+ // Frame all sampled bearings, including asymmetric reaches, above the result panel.
+ if(page===0 && panel && m.res && m.extent>.5 && w && h){
+   const narrow=innerWidth<=850
+   const inset=narrow?60:0
+   const available=narrow?h-18:h-panel.offsetHeight-34
+   const [ox,oy]=merc(o.p,0),xs=[0],ys=[0]
+   m.res.r[2].forEach((km,i,ring)=>{
+     const [x,y]=merc(destination(o.p,360*i/ring.length,km),0)
+     xs.push(x-ox-256*Math.round((x-ox)/256))
+     ys.push(y-oy)
+   })
+   const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
+   m.c=unmerc(ox+(left+right)/2,oy+(top+bottom)/2,0)
+   m.pad=(available+inset)/h
+   m.z=Math.max(2,Math.min(17,Math.log2(.88*Math.min((w-inset)/(right-left),(available-inset)/(bottom-top)))))
+   draw()
+   return
+ }
+ m.pad=pad;m.c=m.mid||o.p;m.z=Math.min(17,Math.max(2,Math.floor(Math.log2(Math.min(w,h*pad)*.86*2*Math.PI*R*Math.cos(m.c.lat*rad)/(512*(distance||m.extent||8))))));draw()}
  function draw(){
  if(!cv.isConnected)return
  let w=cv.clientWidth,h=cv.clientHeight,Z=m.z,n=2**Z,[cx,cy]=merc(m.c,Z),l=cx-w/2,t=cy-h*m.pad/2,d=Math.min(2,devicePixelRatio||1)
  cv.width=w*d;cv.height=h*d;ctx.scale(d,d)
+ base.width=cv.width;base.height=cv.height;bg.scale(d,d)
+ const miPerPixel=2*Math.PI*R*miles*Math.cos(m.c.lat*rad)/(256*n)
+ const unit=10**Math.floor(Math.log10(miPerPixel*Math.min(135,w*.28)))
+ const bar=[5,2,1].find(v=>v*unit<=miPerPixel*Math.min(135,w*.28))||1
+ const scale=el.querySelector('.scale')
+ scale.style.width=bar*unit/miPerPixel+'px'
+ scale.textContent=Number((bar*unit).toPrecision(3))+' mi' 
  let px=p=>{let [x,y]=merc(p,Z);return [x-l-Math.round((x-cx)/(256*n))*256*n,y-t]}
  m.point=(x,y)=>unmerc(l+x,t+y,Z)
  let errors=0;el.querySelector('.layer').value=layer;let credit=el.querySelector('.credit');credit.textContent=layer==='Terrain'?'Esri, HERE, Garmin, USGS, OpenStreetMap contributors':'© OpenStreetMap contributors';credit.href=layer==='Terrain'?'https://www.arcgis.com/home/item.html?id=30e5fe3149c34df1ba922e6f5bbf808f':'https://www.openstreetmap.org/copyright'
- for(let i=Math.floor(l/256);i<=(l+w)/256;i++)for(let j=Math.floor(t/256);j<=(t+h)/256;j++){
- if(j<0||j>=n)continue
- let key=Z+'/'+((i%n+n)%n)+'/'+j,im=tiles.get(layer+key)
- if(!im){im=new Image();tiles.set(layer+key,im);im.onload=im.onerror=()=>{cancelAnimationFrame(window.redraw);window.redraw=requestAnimationFrame(()=>maps.forEach(a=>a.draw()))};im.src=layer==='Terrain'?'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/'+Z+'/'+j+'/'+((i%n+n)%n):'https://tile.openstreetmap.org/'+key+'.png';if(tiles.size>350)tiles.delete(tiles.keys().next().value)}
- if(im.naturalWidth){ctx.filter='saturate(40%) contrast(90%) brightness(105%)';ctx.drawImage(im,Math.floor(i*256-l),Math.floor(j*256-t),257,257)}else if(im.complete)errors++
+ const tileZoom=Math.round(Z),count=2**tileZoom,size=256*2**(Z-tileZoom)
+ for(let i=Math.floor(l/size);i<=(l+w)/size;i++)for(let j=Math.floor(t/size);j<=(t+h)/size;j++){
+ if(j<0||j>=count)continue
+ let key=tileZoom+'/'+((i%count+count)%count)+'/'+j,im=tiles.get(layer+key)
+ if(!im){im=new Image();tiles.set(layer+key,im);im.onload=im.onerror=()=>{cancelAnimationFrame(window.redraw);window.redraw=requestAnimationFrame(()=>maps.forEach(a=>a.draw()))};im.src=layer==='Terrain'?'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/'+tileZoom+'/'+j+'/'+((i%count+count)%count):'https://tile.openstreetmap.org/'+key+'.png';if(tiles.size>350)tiles.delete(tiles.keys().next().value)}
+ if(im.naturalWidth){bg.drawImage(im,Math.floor(i*size-l),Math.floor(j*size-t),Math.ceil(size)+1,Math.ceil(size)+1)}else if(im.complete)errors++
  }
  ctx.filter='none'
  el.querySelector('.notice').textContent=[errors?'Map tiles unavailable':'',m.note].filter(Boolean).join(' · ')
- if(m.res) m.res.r.forEach((r,k)=>{ctx.beginPath();for(let ring of k?[r,m.res.r[k-1]]:[r]){ring.forEach((v,i)=>{let p=px(destination(o.p,i*360/r.length,v));i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.closePath()}ctx.fillStyle=colors[k]+'80';ctx.fill('evenodd');ctx.strokeStyle=colors[k];ctx.stroke()})
+ if(m.res) m.res.r.forEach((r,k)=>{ctx.beginPath();for(let ring of k?[r,m.res.r[k-1]]:[r]){ring.forEach((v,i)=>{let p=px(destination(o.p,i*360/r.length,v));i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.closePath()}ctx.fillStyle=colors[k]+(isDark()?'65':'70');ctx.fill('evenodd');ctx.strokeStyle=(isDark()?['#9ed7ee','#f2d697','#eca580']:['#31607a','#926721','#914a30'])[k];ctx.lineWidth=1.5;ctx.stroke()})
  if(m.to){ctx.beginPath();ctx.moveTo(...px(o.p));ctx.lineTo(...px(m.to));ctx.strokeStyle='#cd6800';ctx.lineWidth=4;ctx.setLineDash([9,5]);ctx.stroke();ctx.setLineDash([])}
  m.hits=[]
  for(let [p,label,idx] of [[o.p,m.to?'A':'⌖'],...m.marks]){
- let [x,y]=px(p);ctx.fillStyle=idx===selected&&idx!=null?'#95601c':'#304f70';ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,17,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.font='bold 17px Arial';ctx.textAlign='center';ctx.fillText(label,x,y+6);if(idx!=null)m.hits.push([x,y,idx])
+ let [x,y]=px(p)
+ if(label==='⌖'){
+   ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fillStyle='#ffffff50';ctx.fill();ctx.strokeStyle='#ffffffcc';ctx.stroke()
+   ctx.beginPath();ctx.arc(x,y,8,0,7);ctx.fillStyle=isDark()?'#f5dbab':'#102433';ctx.fill();ctx.lineWidth=2;ctx.stroke();continue
+ }
+ ctx.fillStyle=idx===selected&&idx!=null?'#95601c':'#304f70';ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,17,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.font='bold 17px Arial';ctx.textAlign='center';ctx.fillText(label,x,y+6);if(idx!=null)m.hits.push([x,y,idx])
  }
  }
  function sync(){draw();if(page===2&&linked)for(let a of maps)if(a!==m){a.c=m.c;a.z=m.z;a.draw()}}
- el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(i===2)fit();else m.z=Math.max(2,Math.min(18,m.z+(i?-1:1)));sync()})
+ el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(i===2)fit();else {m.autoFit=false;m.z=Math.max(2,Math.min(18,m.z+(i?-1:1)))}sync()})
  cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,...merc(m.c,m.z)];cv.setPointerCapture(e.pointerId)}
- cv.onpointermove=e=>{if(!drag)return;let x=e.clientX-drag[0],y=e.clientY-drag[1];if(Math.hypot(x,y)>5||drag.moved){drag.moved=true;m.c=unmerc(drag[2]-x,drag[3]-y,m.z);sync()}}
+ cv.onpointermove=e=>{if(!drag)return;let x=e.clientX-drag[0],y=e.clientY-drag[1];if(Math.hypot(x,y)>5||drag.moved){drag.moved=true;m.autoFit=false;m.c=unmerc(drag[2]-x,drag[3]-y,m.z);sync()}}
  cv.onpointerup=e=>{if(drag&&!drag.moved){let hit=m.hits.find(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<21);let p=m.point(e.offsetX,e.offsetY);if(hit&&page===3&&!move){selected=hit[2];render()}else if(safeCoords(p.lat,p.lon))click?.(p)}drag=null};cv.onpointercancel=()=>drag=null
  fit();return m
 }
 function render(){
  epoch++;maps=[];results=null;profile=null
- $('nav').innerHTML=tabs.map((t,i)=>btn((i===4?'▤ ':'')+t,'go('+i+')',page===i?'on':'')).join('')
+ $('nav').innerHTML=tabs.map((t,i)=>btn(t,'go('+i+')',page===i?'on':'')).join('')
  ;[cover,paths,compare,tests,guide][page]()
 }
 function go(i){if(i===2&&page!==2)pair=null;page=i;move='';render();window.scrollTo(0,0)}
@@ -118,24 +152,35 @@ async function search(q){
 function gps(){navigator.geolocation?.getCurrentPosition(p=>locate({lat:p.coords.latitude,lon:p.coords.longitude},'Device location'),()=>msg('Location unavailable. Tap the map instead.'))}
 function mode(v){detail=false;advanced=v;save('advanced',v);render()}
 function pick(k,v){if(k==="env")s.env=v;else s[k]=radio(v);render()}
-function choices(k,title){let land=k==='env';return '<section><h2>'+title+'</h2><div class=choices>'+Object.keys(names).slice(land?3:0,land?6:3).map(t=>btn(photo(t)+names[t],"pick('"+k+"','"+t+"')",(land?s.env:s[k].t)===t?'on':'')).join('')+'</div>'+(land?'':btn(desc(s[k]),"editRadio('"+k+"')",'bare edit'))+'</section>'}
+function chooseRadio(k){
+ const current=s[k]
+ show(`<h2>${k==='a'?'Your radio':'Other radio'}</h2>
+ <p>Choosing a different preset replaces the settings for this radio.</p>
+ ${Object.keys(preset).map(t=>`<button class="mode" type="button" aria-pressed="${current.t===t}" onclick="dlg.close();if(s['${k}'].t!=='${t}')pick('${k}','${t}')">${photo(t)}${names[t]}</button>`).join('')}
+ <button type="button" class="wide primary" onclick="dlg.close();editRadio('${k}')">Edit ${names[current.t]} settings</button>`)
+}
+function choices(k,title){
+ if(k==='env')return `<section><h2>Surroundings</h2><div class="choices">${['open','suburban','urban'].map(t=>`<button aria-pressed="${s.env===t}" onclick="pick('env','${t}')">${names[t]}</button>`).join('')}</div></section>`
+ const a=s[k]
+ return `<section class="equipment"><button onclick="chooseRadio('${k}')" aria-haspopup="dialog">${photo(a.t)}<span><small>${title}</small><b>${names[a.t]}</b><span>${a.v[0]} W &nbsp; · &nbsp; ${a.v[1]} ft${a.inside?' · Indoor':''}</span></span></button></section>`
+}
 function desc(r){return (r.inside?'Indoors':r.t==='base'?'Roof':r.t==='mobile'?'Vehicle':'Outdoors')+' · '+r.v[1]+' ft · '+r.v[0]+' W'}
 const labels=['Power (W)','Height (ft AGL)','Gain (dBi)','Cable loss (dB)','Sensitivity (dBm)'],ranges=[[.1,50],[1,500],[-15,20],[0,30],[-150,-40]]
 function input(v,i,fn){return '<input type=number required step=any min="'+ranges[i][0]+'" max="'+ranges[i][1]+'" aria-label="'+labels[i]+'" value="'+v+'" onchange="if(this.reportValidity()){'+fn+'}else this.value=this.defaultValue">'}
 function editRadio(k){let r=s[k];show('<h2>'+names[r.t]+'</h2>'+labels.map((t,i)=>'<label class=row><span>'+t+'</span>'+input(r.v[i],i,'').replace('required','required name=v')+'</label>').join('')+'<label class=row>Indoor antenna<input type=checkbox name=inside class=toggle '+(r.inside?'checked':'')+'></label><small>Height is measured above ground. Indoors adds an illustrative 10 dB loss.</small>',f=>{r.v=f.getAll('v').map(Number);r.inside=f.has('inside');render()})}
 function setting(t,k,options){return '<label class=row><span>'+t+'</span><select onchange="s.'+k+'=isFinite(this.value)?+this.value:this.value;render()">'+opt(options,s[k])+'</select></label>'}
 function matrix(){return '<section><h2>Equipment & link settings</h2><div class=matrix><span></span>'+['a','b'].map(k=>btn(photo(s[k].t)+names[s[k].t]+(s[k].inside?' · indoor':''),"editRadio('"+k+"')",'bare')).join('')+labels.map((t,i)=>'<b>'+t+'</b>'+['a','b'].map(k=>input(s[k].v[i],i,'s.'+k+'.v['+i+']=+this.value;render()')).join('')).join('')+'</div></section><section><h2>Path settings</h2>'+setting('Frequency (MHz)','f',[462,467])+setting('Surroundings','env',['open','suburban','urban'])+setting('Terrain bearings','n',[24,48])+'<details><summary>Signal thresholds (dBm)</summary>'+bands.map((t,i)=>'<label class=row>'+t+input(s.th[i],4,'if(+this.value<(s.th['+(i-1)+']??0)&&+this.value>(s.th['+(i+1)+']??-200)){s.th['+i+']=+this.value;render()}else{this.value=this.defaultValue;msg(\'Keep strong above usable and usable above fringe\')}')+'</label>').join('')+'</details></section>'}
-function summary(r,o,technical=false){return '<div class=bands>'+bands.map((t,i)=>'<div style="--c:'+colors[i]+'"><b>'+t+'</b><strong>'+(r.med[i]===0?'—':(r.med[i]>49.7?'≥ ':'')+num(r.med[i])+' mi')+'</strong>'+(technical?'≥ '+o.th[i]+' dBm':['Clearer audio','Some noise','May cut out'][i])+'</div>').join('')+'</div><small>'+(technical?'Sensitivity-limited direction · '+r.direction:'Median reach across '+o.n+' directions · Verify both ways')+'</small>'}
+function summary(r,o,technical=false){return '<div class=bands>'+bands.map((t,i)=>'<div style="--c:'+colors[i]+'"><b>'+t+'</b><strong>'+(r.med[i]===0?'—':(r.med[i]>49.7?'≥ ':'')+num(r.med[i])+' <em>mi</em>')+'</strong>'+(technical?'≥ '+o.th[i]+' dBm':'')+'</div>').join('')+'</div><small>'+(technical?'Sensitivity-limited direction · '+r.direction:'Median reach across '+o.n+' directions · Verify both ways')+'</small>'}
 function storeSetup(){show('<h2>Save setup</h2><input name=name placeholder="Setup name" required maxlength=60><p>Includes coordinates. Saved in this browser only.</p>',f=>{library.push({name:f.get('name'),s:copy(s)});save('library',library);render()})}
 function loadSetup(i){if(i==='')return;s=copy(library[i].s);render()}
 function cover(){
- main.innerHTML='<aside><div class=seg>'+btn('Quick Setup','mode(false)',advanced?'':'on')+btn('Advanced Setup','mode(true)',advanced?'on':'')+'</div><form class=row onsubmit="event.preventDefault();search(this.q.value)"><input name=q required aria-label="Find a place or coordinates" onfocus="this.select()" value="'+esc(s.name)+'"><button class=auto>Find</button><button type=button class=auto title="Use device location" onclick="gps()">⌖</button></form>'+(advanced?matrix():choices('a','Your radio')+choices('b','The other radio')+choices('env','Surroundings'))+'<label class="row pad"><b>Include hills</b><input type=checkbox class="toggle auto" onchange="s.hills=this.checked;render()" '+(s.hills?'checked':'')+'></label>'+btn('<span style="color:#d5b990">◭</span> &nbsp; '+(advanced?'Run analysis':'Update coverage'),'render();jump()','wide primary')+'<div class="row pad">'+btn('Save setup','storeSetup()')+(library.length?'<select onchange="loadSetup(this.value)"><option value="">Load setup</option>'+library.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+'</option>').join('')+'</select>':'')+'</div><small>Example radio values. Search uses OpenStreetMap. Including hills sends sampled coordinates to Open-Meteo or AWS terrain tiles. Tap the map to move your station.</small></aside><div class=stage>'+mapHTML()+'<div class="panel floating" id=answer>Calculating range…</div></div>'
+ main.innerHTML='<aside class="setup"><h1>Radio setup</h1><div class=seg>'+btn('Quick','mode(false)',advanced?'':'on')+btn('Advanced','mode(true)',advanced?'on':'')+'</div><label class="eyebrow" for="station">Station location</label><form class=row onsubmit="event.preventDefault();search(this.q.value)">'+icon(symbols.pin)+'<input id="station" name=q required aria-label="Find a place or coordinates" onfocus="this.select()" value="'+esc(s.name)+'"><button class="auto find">Find</button><button type=button class=auto title="Use device location" onclick="gps()">'+icon(symbols.gps)+'</button></form>'+(advanced?matrix():choices('a','Your radio')+choices('b','Other radio')+choices('env','Surroundings'))+'<label class="row pad"><b>Include hills</b><input type=checkbox class="toggle auto" onchange="s.hills=this.checked;render()" '+(s.hills?'checked':'')+'></label>'+btn((advanced?'Run analysis':'Update coverage'),'render();jump()','wide primary')+'<div class="row pad">'+btn(icon(symbols.bookmark)+'Save setup','storeSetup()','bare saveSetup')+(library.length?'<select onchange="loadSetup(this.value)"><option value="">Load setup</option>'+library.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+'</option>').join('')+'</select>':'')+'</div><small>Example radio values. Search uses OpenStreetMap. Including hills sends sampled coordinates to Open-Meteo or AWS terrain tiles. Tap the map to move your station.</small></aside><div class=stage>'+mapHTML()+'<div class="panel floating" id=answer>Calculating range…</div></div>'
  let m=makeMap($('.map'),s,p=>locate(p)),id=epoch
  coverage(s,id).then(r=>{if(id!==epoch)return;results=r;apply(m,r);answer()})
 }
 function jump(){if(innerWidth<=850)$('.stage')?.scrollIntoView()}
-function apply(m,r){m.res=r;m.extent=Math.max(.5,...r.r.flat());m.note=r.fail?'Elevation unavailable · flat estimate':r.terrain?'Hills included':'Flat ground';m.fit(page===0?Math.max(0.5,r.med[2]/miles*1.15):undefined)}
-function answer(){let tech=advanced?!detail:detail;$('#answer').innerHTML='<div class=row><h2>Estimated two-way range</h2>'+btn('Technical details '+(tech?'⌃':'⌄'),'detail=!detail;answer()','bare auto')+'</div>'+summary(results,s,tech)+methodLink();if(typeof touring!=='undefined'&&touring&&stepIndex===4)placeCoach()}
+function apply(m,r){m.res=r;m.extent=Math.max(.5,...r.r.flat());m.note=r.fail?'Elevation unavailable · flat estimate':r.terrain?'Hills included':'Flat ground';m.fit()}
+function answer(){let tech=advanced?!detail:detail;$('#answer').innerHTML='<div class=row><h2>Estimated two-way range</h2>'+methodLink()+'</div>'+summary(results,s,tech)+btn('Technical details '+(tech?'⌃':'⌄'),'detail=!detail;answer()','bare tech');if(typeof touring!=='undefined'&&touring&&stepIndex===4)placeCoach()}
 function paths(){
  let id=epoch,[dist,bearing]=geo(s.p,end)
  main.innerHTML='<aside><h1>Path Analysis</h1>'+['a','b'].map((k,i)=>'<section><h2>'+k.toUpperCase()+' · '+names[s[k].t]+'</h2><div class=row><div class="thumb auto">'+photo(s[k].t)+'</div><div>'+esc(coord(i?end:s.p))+btn(desc(s[k]),"editRadio('"+k+"')",'bare edit')+'</div></div>'+btn('Move '+k.toUpperCase()+' on map',"move='"+k+"';render();jump()",'wide '+(move===k?'primary':''))+'</section>').join('')+'<section><h2>Path summary</h2>Distance · '+num(dist*miles)+' mi<br>Bearing · '+Math.round(bearing)+'° true'+methodLink()+'<div id=report class=callout>Checking elevations…</div></section>'+btn('Compare setups','go(2)','wide primary')+'<p class=pad><small>Profile samples go to Open-Meteo or AWS terrain tiles. Tap to move B or select A first.</small></p></aside><div class=stage>'+mapHTML()+'<div class=panel><h2>Elevation profile · '+s.f+' MHz</h2><canvas class=chart></canvas><small>Gray terrain · Orange direct path · Blue 60% Fresnel clearance envelope</small></div></div>'
@@ -147,7 +192,7 @@ function paths(){
 function plot(d){
  let c=$('.chart'),w=c.clientWidth,h=c.clientHeight,g=c.getContext('2d');c.width=w*2;c.height=h*2;g.scale(2,2)
  let a=profile.pts,lo=Math.min(...a.map(p=>Math.min(p.ground,p.line-p.r)))-5,hi=Math.max(...a.map(p=>Math.max(p.ground,p.line+p.r)))+5,x=i=>50+i/99*(w-85),y=v=>13+(hi-v)/(hi-lo)*(h-48)
- g.font='12px Arial';g.fillStyle='#304f70'
+ g.font='12px Arial';g.fillStyle=isDark()?'#f6eedc':'#304f70'
  for(let i=0;i<=4;i++){let v=lo+(hi-lo)*i/4;g.fillText(Math.round(v/.3048)+' ft',0,y(v));g.fillText(num(d*miles*i/4)+' mi',x(99*i/4)-15,h-10);g.fillRect(48,y(v),w-80,.35)}
  function line(f,rev=false){for(let j=0;j<100;j++){let i=rev?99-j:j;g.lineTo(x(i),y(f(a[i])))}}
  g.beginPath();line(p=>p.ground);g.lineTo(x(99),h-34);g.lineTo(50,h-34);g.fillStyle='#8997a6';g.fill();g.beginPath();line(p=>p.line+.6*p.r);line(p=>p.line-.6*p.r,true);g.fillStyle='#36bffa60';g.fill();g.beginPath();line(p=>p.line);g.strokeStyle='#d76b00';g.lineWidth=2;g.setLineDash([6,4]);g.stroke()
@@ -214,8 +259,8 @@ function record(p,i){
 }
 function downloadLogs(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(logs,null,2)],{type:'application/json'}));a.download='RangeLine-field-tests.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 const help=[
-['Reading coverage','Colors show where both radios may hear each other. Blue means stronger signals, amber means some noise and coral means words may drop out. White space beyond the estimate can still contain pockets of coverage.','Hearing the other person only confirms one direction. Check that they heard your reply.'],
-['Setting up radios','Choose a radio at each end. Use the pencil to adjust antenna height above local ground. Choosing a preset replaces that radio’s custom values. Quick and Advanced share settings.','Radio output differs from radiated power. Example values do not establish channel limits or permission to transmit.'],
+['Reading coverage','Colors show where both radios may hear each other. Blue means stronger signals, gold means some noise and copper means words may drop out. White space beyond the estimate can still contain pockets of coverage.','Hearing the other person only confirms one direction. Check that they heard your reply.'],
+['Setting up radios','Choose a radio at each end. Select a radio, then choose Edit settings to adjust its antenna height above local ground. Choosing a preset replaces that radio’s custom values. Quick and Advanced share settings.','Radio output differs from radiated power. Example values do not establish channel limits or permission to transmit.'],
 ['Terrain and hills','Include hills samples elevation on 24 or 48 bearings. It uses 22 distances from 120 m to 80 km, effective Earth radius 4/3 and a dominant knife-edge approximation. Narrow obstacles and buildings may be missed. Terrain shading alone does not enable this calculation.','When elevation fails, the flat estimate uses a radio horizon. The model stops each bearing at the first threshold crossing. A dash indicates insufficient modeled reach.'],
 ['Path analysis','Move either endpoint on the map. The elevation profile checks 100 points along the direct route. The blue band shows 60% of the first Fresnel radius, a region around the direct line where obstacles can weaken a signal.','A clear path does not guarantee a contact. This tool models direct paths only.'],
 ['Comparing setups','Start with Use current setup. B begins 15 feet higher, capped at 500 ft. Adjust one value at a time. Linked maps pan and zoom together.','The difference uses rounded median usable distances. Saved comparisons recalculate on opening.'],
